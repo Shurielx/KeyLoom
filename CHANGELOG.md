@@ -2,6 +2,15 @@
 
 Short list of changes per version, shown in Keyloom under **About**. Full notes are on the [releases page](https://github.com/Shurielx/KeyLoom/releases).
 
+## 0.3-dev-21 · 2026-10-18
+
+### Fixed
+- Clicks after Cursor to land on the new spot in Roblox
+- Games like it missed the jump and clicked the old spot
+- Each jump now adds a 1 px step there and back at once
+- The cursor still ends exactly where it jumped to
+- Also in scripts, glides and quick switch
+
 ## 0.3-dev-20 · 2026-10-18
 
 ### Added

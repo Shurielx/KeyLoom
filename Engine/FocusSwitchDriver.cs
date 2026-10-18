@@ -50,9 +50,8 @@ public sealed class FocusSwitchDriver : IInputDriver, IBurstDriver
     {
         Engage();
         X = x; Y = y;
+        // The real-input driver also steps the pointer so games that read Raw Input see it arrive.
         _inner.Position(x, y);
-        // Many games only register a click after the pointer has really moved over them.
-        _inner.Move(1, 0); _inner.Move(-1, 0);
     }
     public void Move(int x, int y) { Engage(); X += x; Y += y; _inner.Move(x, y); }
     public void Mouse(string button, bool down) { Engage(); _inner.Mouse(button, down); }

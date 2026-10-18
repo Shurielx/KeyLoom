@@ -89,6 +89,14 @@ internal static partial class Program
             UpdateTests();
             BackgroundInputTests();
             if (args.Contains("--input")) NativeInputTests();
+            if (args.Contains("--raw-pointer"))
+            {
+                // Only jumps the pointer onto a window of its own: no clicks or keys, so it needs no focus.
+                var own = new Window { Title = "Keyloom raw pointer test", Width = 400, Height = 200, Topmost = true, ShowActivated = false };
+                own.Show(); Pump(200);
+                RawInputPointerTest(own, new InputSimulator());
+                own.Close();
+            }
             if (args.Contains("--bench")) Benchmarks();
             Console.WriteLine($"PASS: {_checks} checks");
             app.Shutdown(); return 0;
@@ -391,7 +399,47 @@ internal static partial class Program
         foreach (var key in KeyResolver.Resolve("Ctrl+Shift+F12").Reverse()) simulator.Key(key, false);
         Pump(60); Check(stops == 1, "actual emergency-stop shortcut delivery");
         executor.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        RawInputPointerTest(target, simulator);
         target.Close();
+    }
+    [DllImport("user32.dll")] private static extern bool RegisterRawInputDevices(RawInputDevice[] devices, uint count, uint size);
+    [DllImport("user32.dll")] private static extern uint GetRawInputData(IntPtr raw, uint command, byte[]? data, ref uint size, uint headerSize);
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+    private struct RawInputDevice { public ushort UsagePage, Usage; public uint Flags; public IntPtr Target; }
+    /// <summary>
+    /// Games like Roblox read the mouse through Raw Input, where a jump of the pointer is not a move. A jump has to bring
+    /// relative steps they do see, and still end exactly on the spot.
+    /// </summary>
+    private static void RawInputPointerTest(Window target, InputSimulator simulator)
+    {
+        var hwnd = new WindowInteropHelper(target).Handle;
+        int headerSize = IntPtr.Size == 8 ? 24 : 16, right = 0, left = 0;
+        Check(RegisterRawInputDevices([new RawInputDevice { UsagePage = 1, Usage = 2, Flags = 0x100, Target = hwnd }], 1, (uint)Marshal.SizeOf<RawInputDevice>()),
+            "raw mouse input can be watched");
+        HwndSource.FromHwnd(hwnd).AddHook((IntPtr _, int message, IntPtr _, IntPtr lParam, ref bool _) =>
+        {
+            if (message != 0x00FF) return IntPtr.Zero;
+            uint size = 0;
+            GetRawInputData(lParam, 0x10000003, null, ref size, (uint)headerSize);
+            var data = new byte[size];
+            if (GetRawInputData(lParam, 0x10000003, data, ref size, (uint)headerSize) != size || BitConverter.ToUInt32(data, 0) != 0) return IntPtr.Zero;
+            bool relative = (BitConverter.ToUInt16(data, headerSize) & 1) == 0;
+            int dx = BitConverter.ToInt32(data, headerSize + 12);
+            if (relative && dx > 0) right++;
+            if (relative && dx < 0) left++;
+            return IntPtr.Zero;
+        });
+        var spot = target.PointToScreen(new Point(target.ActualWidth / 2, target.ActualHeight / 2));
+        int x = (int)spot.X, y = (int)spot.Y;
+        // Where a bare jump lands, without the steps: Windows may round it a pixel off, and the steps must not move it further.
+        typeof(InputSimulator).GetMethod("SendMouse", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(simulator,
+            [0xC001u, 0u, InputSimulator.NormalizePosition(x, GetSystemMetrics(76), GetSystemMetrics(78)), InputSimulator.NormalizePosition(y, GetSystemMetrics(77), GetSystemMetrics(79))]);
+        Pump(150); GetCursorPos(out WindowSystem.POINT jumped);
+        simulator.Position(x + 40, y); simulator.Position(x, y);
+        Pump(150);
+        GetCursorPos(out WindowSystem.POINT at);
+        Check(right >= 1 && left >= 1, "a pointer jump also sends a step right and back that Raw Input games see");
+        Check(at.X == jumped.X && at.Y == jumped.Y, $"after the step and back the pointer is where the jump put it ({at.X},{at.Y}, jump {jumped.X},{jumped.Y}, spot {x},{y})");
     }
     private sealed class FakeFocus : IFocusSystem
     {
