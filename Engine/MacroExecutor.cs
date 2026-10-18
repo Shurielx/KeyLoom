@@ -24,6 +24,9 @@ public sealed class MacroExecutor(IInputDriver? driver = null, IWindowSystem? wi
     private Task? _task;
     private MacroProfile? _activeProfile;
     public MacroProfile? ActiveProfile => Volatile.Read(ref _activeProfile);
+    private RunPosition? _position;
+    /// <summary>Where the playing sequence is; null while nothing plays or the macro is not a sequence of steps.</summary>
+    public RunPosition? Position => Volatile.Read(ref _position);
     public event Action<MacroProfile, bool>? ExecutionStateChanged;
     public event Action<MacroProfile, long>? ProgressChanged;
     public event Action<string>? ExecutionFailed;
@@ -94,6 +97,7 @@ public sealed class MacroExecutor(IInputDriver? driver = null, IWindowSystem? wi
             script = p.Behavior == MacroBehaviorType.Script
                 ? new MacroScript(p.Script, input, pointer, targets, grids, eyes, _windows, _screen, window, line => ScriptLogged?.Invoke(line), _keys, own, token) : null;
             bool ended = false;
+            var map = new StepMap(p.Actions);
             using var timer = new TimerResolution(p.Behavior == MacroBehaviorType.Script || p.Behavior != MacroBehaviorType.PressAndHold &&
                 (p.SpamIntervalMs <= 16 || p.Actions.Any(a => a.ActionType == MacroActionType.Delay && a.DelayMs <= 16 || a.GlideMs > 0 || a.ActionType == MacroActionType.GroupStart && a.GapMs is > 0 and <= 16)));
             if (p.Behavior == MacroBehaviorType.PressAndHold)
@@ -128,11 +132,17 @@ public sealed class MacroExecutor(IInputDriver? driver = null, IWindowSystem? wi
                     {
                         if (!script.Run(count + 1)) { count++; ended = true; break; }
                     }
-                    else foreach (var step in StepGroups.Expand(p.Actions, block => block.AsksAi ? eyes.Holds(block, token) : Holds(block, targets, token), () => runClock.Elapsed.TotalMilliseconds))
+                    else
                     {
-                        token.ThrowIfCancellationRequested();
-                        pointer.EnsureAlive();
-                        Execute(step, stepKeys.GetValueOrDefault(step, []), input, pointer, targets, grids, token);
+                        var trace = new StepGroups.PlayTrace();
+                        long played = 0;
+                        foreach (var step in StepGroups.Expand(p.Actions, block => block.AsksAi ? eyes.Holds(block, token) : Holds(block, targets, token), () => runClock.Elapsed.TotalMilliseconds, trace))
+                        {
+                            token.ThrowIfCancellationRequested();
+                            pointer.EnsureAlive();
+                            Volatile.Write(ref _position, map.At(count + 1, p.RepeatCount, step, ++played, trace, runClock));
+                            Execute(step, stepKeys.GetValueOrDefault(step, []), input, pointer, targets, grids, token);
+                        }
                     }
                     count++;
                     if (progressClock.ElapsedMilliseconds >= 100)
@@ -165,6 +175,7 @@ public sealed class MacroExecutor(IInputDriver? driver = null, IWindowSystem? wi
             try { input?.ReleaseOwned(); }
             catch (Exception ex) { ExecutionFailed?.Invoke(ex.Message); }
             Volatile.Write(ref _activeProfile, null);
+            Volatile.Write(ref _position, null);
             ProgressChanged?.Invoke(original, count);
             ExecutionStateChanged?.Invoke(original, false);
         }

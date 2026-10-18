@@ -2,6 +2,20 @@
 
 Short list of changes per version, shown in Keyloom under **About**. Full notes are on the [releases page](https://github.com/Shurielx/KeyLoom/releases).
 
+## 0.3-dev-20 · 2026-10-18
+
+### Added
+- Advanced macro info on the running card
+- It shows the step playing and when the next one starts
+- Which run it is and how many steps are left
+- Each repeat it is in: pass 2 of 4, or 1:12 left
+- Settings: Advanced macro info turns it off
+
+### Fixed
+- Runs says what happens after the last step
+- At 0 the macro starts again from step 1, until stopped
+- Updates are found when GitHub limits its API
+
 ## 0.3-dev-19 · 2026-10-18
 
 ### Added

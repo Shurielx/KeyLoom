@@ -106,7 +106,7 @@ public partial class MainWindow : Window
             if (!test) { _usage.Started(p.Id); ShowUsage(p); }
             ShowRun(p);
             _runClock.Start();
-            if (!_exiting) _toast.ShowRunning(test ? L.T($"Test · {p.Name}") : p.Name, () => Count(p));
+            if (!_exiting) _toast.ShowRunning(test ? L.T($"Test · {p.Name}") : p.Name, () => Count(p), () => _executor.Position);
             return;
         }
         // Already counted when Keyloom exits with the macro still running.

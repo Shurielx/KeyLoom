@@ -124,9 +124,23 @@ public partial class MacroEditorView : UserControl
         // Only pointer input can follow a move.
         SettlePanel.Visibility = sequence || script || !keyboard ? Visibility.Visible : Visibility.Collapsed;
         ModeHintText.Visibility = hold ? Visibility.Visible : Visibility.Collapsed;
+        ShowRunsHint();
         UpdateTargetUi();
         UpdateIconPreview();
         ShowSelection();
+    }
+    private void Runs_Changed(object sender, TextChangedEventArgs e) => ShowRunsHint();
+    /// <summary>For steps, what happens after the last one: the macro starts again from step 1, or stops.</summary>
+    private void ShowRunsHint()
+    {
+        if (RunsHintText == null) return;
+        bool sequence = Mode == 2;
+        string text = !sequence || !int.TryParse(RunsTextBox.Text.Trim(), out int runs) || runs < 0 ? ""
+            : runs == 0 ? L.T("After the last step it starts again from step 1, until you stop it.")
+            : runs == 1 ? L.T("Plays the steps once, then stops.")
+            : L.T($"Plays all the steps {runs:N0} times from step 1, then stops.");
+        RunsHintText.Text = text;
+        RunsHintText.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
     /// <summary>Below this width the inspector moves under the steps instead of beside them.</summary>
     private const double StackBelow = 720;

@@ -29,6 +29,8 @@ public sealed class AppSettings
     /// <summary>Keeps a small "running" card on screen while a macro runs.</summary>
     public bool ShowRunIndicator { get; set; } = true;
     public IndicatorPlace IndicatorPlace { get; set; }
+    /// <summary>Advanced macro info: the running card also shows the step playing, when the next starts and how many are left.</summary>
+    public bool RunDetails { get; set; } = true;
     /// <summary>A quiet sound when Keyloom's own buttons are clicked.</summary>
     public bool ClickSounds { get; set; } = true;
     /// <summary>Asks GitHub for a newer version when Keyloom starts and twice a day. Nothing downloads until Update is clicked.</summary>
@@ -55,7 +57,7 @@ public sealed class AppSettings
     }
     public AppSettings With(Action<AppSettings> change)
     {
-        var next = new AppSettings { ShowExperimental = ShowExperimental, MacroBuilder = MacroBuilder, Scripts = Scripts, Ai = Ai, AiProvider = AiProvider, AiModel = AiModel, OllamaUrl = OllamaUrl, OpenRouterKey = OpenRouterKey, Theme = Theme, Language = Language, ShowRunIndicator = ShowRunIndicator, IndicatorPlace = IndicatorPlace, ClickSounds = ClickSounds, CheckUpdates = CheckUpdates };
+        var next = new AppSettings { ShowExperimental = ShowExperimental, MacroBuilder = MacroBuilder, Scripts = Scripts, Ai = Ai, AiProvider = AiProvider, AiModel = AiModel, OllamaUrl = OllamaUrl, OpenRouterKey = OpenRouterKey, Theme = Theme, Language = Language, ShowRunIndicator = ShowRunIndicator, IndicatorPlace = IndicatorPlace, RunDetails = RunDetails, ClickSounds = ClickSounds, CheckUpdates = CheckUpdates };
         change(next); return next;
     }
     public void Save(string? path = null)

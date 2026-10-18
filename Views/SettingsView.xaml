@@ -174,6 +174,17 @@
               </StackPanel>
             </Border>
           </StackPanel>
+          <Rectangle Height="1" Fill="{DynamicResource DividerBrush}" Margin="0,14"/>
+          <CheckBox x:Name="RunDetailsBox" Style="{StaticResource Switch}" Checked="RunDetails_Changed" Unchecked="RunDetails_Changed">
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <Border Style="{StaticResource IconTile}" Width="34" Height="34" CornerRadius="9" Margin="0,0,12,0" VerticalAlignment="Top"><Path Data="{StaticResource IconInfo}" Style="{StaticResource AccentIcon}"/></Border>
+              <StackPanel Grid.Column="1">
+                <TextBlock Text="Advanced macro info" FontWeight="SemiBold"/>
+                <TextBlock Style="{StaticResource Hint}" Margin="0,3,0,0" Text="The running card also shows the step playing, when the next one starts, which run it is, how many steps are left and the repeats it is in."/>
+              </StackPanel>
+            </Grid>
+          </CheckBox>
         </StackPanel>
       </Border>
 

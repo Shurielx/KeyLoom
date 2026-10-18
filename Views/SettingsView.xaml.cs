@@ -34,6 +34,7 @@ public partial class SettingsView : UserControl
         ShowAi();
         (settings.Theme switch { AppTheme.Light => LightThemeRadio, AppTheme.Dark => DarkThemeRadio, _ => SystemThemeRadio }).IsChecked = true;
         IndicatorBox.IsChecked = settings.ShowRunIndicator;
+        RunDetailsBox.IsChecked = settings.RunDetails;
         SoundBox.IsChecked = settings.ClickSounds;
         UpdatesBox.IsChecked = settings.CheckUpdates;
         LanguagePanel.Visibility = L.Available.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -153,6 +154,10 @@ public partial class SettingsView : UserControl
     private void Indicator_Changed(object sender, RoutedEventArgs e)
     {
         if (!_loading) Save(s => s.ShowRunIndicator = IndicatorBox.IsChecked == true);
+    }
+    private void RunDetails_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_loading) Save(s => s.RunDetails = RunDetailsBox.IsChecked == true);
     }
     private void Sound_Changed(object sender, RoutedEventArgs e)
     {

@@ -795,9 +795,11 @@
               <StackPanel x:Name="RunsPanel">
                 <TextBlock Text="Runs" Style="{StaticResource StackLabel}"/>
                 <StackPanel Orientation="Horizontal">
-                  <TextBox x:Name="RunsTextBox" Width="80" ToolTip="0 repeats until you stop it" AutomationProperties.Name="Runs"/>
+                  <TextBox x:Name="RunsTextBox" Width="80" ToolTip="0 repeats until you stop it" AutomationProperties.Name="Runs" TextChanged="Runs_Changed"/>
                   <TextBlock Text="0 = until stopped" Style="{StaticResource Unit}"/>
                 </StackPanel>
+                <!-- Says what happens after the last step: a Repeat inside the steps is easy to mistake for the whole macro. -->
+                <TextBlock x:Name="RunsHintText" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,6,0,0"/>
               </StackPanel>
               <TextBlock x:Name="ModeHintText" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,12,0,0" Text="The input stays held until you stop this macro."/>
 

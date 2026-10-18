@@ -6,6 +6,8 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace Keyloom.Services;
 
@@ -109,6 +111,13 @@ public static partial class UpdateService
     /// <summary>Published releases, newest version first. Null when GitHub cannot be reached.</summary>
     public static async Task<IReadOnlyList<ReleaseInfo>?> FetchReleasesAsync(HttpClient http, CancellationToken token = default)
     {
+        var releases = await FetchApiReleasesAsync(http, token);
+        if (releases != null || token.IsCancellationRequested) return releases;
+        return await FetchReleaseFeedAsync(http, token);
+    }
+
+    private static async Task<IReadOnlyList<ReleaseInfo>?> FetchApiReleasesAsync(HttpClient http, CancellationToken token)
+    {
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -138,6 +147,43 @@ public static partial class UpdateService
             return releases.OrderByDescending(r => ParseVersion(r.Version)).ToList();
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or InvalidOperationException or KeyNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>GitHub's public release feed and checksum asset work even when the REST API's IP limit is exhausted.</summary>
+    private static async Task<IReadOnlyList<ReleaseInfo>?> FetchReleaseFeedAsync(HttpClient http, CancellationToken token)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(Timeout);
+            string feed = await http.GetStringAsync($"{ReleasesUrl}.atom", timeout.Token);
+            XNamespace atom = "http://www.w3.org/2005/Atom";
+            var document = XDocument.Parse(feed);
+            if (document.Root?.Name != atom + "feed") return null;
+            string prefix = $"{ReleasesUrl}/tag/";
+            var latest = document.Root.Elements(atom + "entry")
+                .SelectMany(e => e.Elements(atom + "link"))
+                .Where(l => (string?)l.Attribute("rel") == "alternate")
+                .Select(l => (string?)l.Attribute("href"))
+                .Where(url => url != null && url.StartsWith(prefix, StringComparison.Ordinal))
+                .Select(url => url![prefix.Length..])
+                .Where(tag => ParseVersion(tag) != null)
+                .MaxBy(tag => ParseVersion(tag));
+            if (latest == null) return null;
+            string version = latest.TrimStart('v', 'V');
+            string asset = $"Keyloom-{version}-win-x64.zip";
+            string downloads = $"https://github.com/{Repository}/releases/download/{latest}";
+            string checksums = await http.GetStringAsync($"{downloads}/SHA256SUMS.txt", timeout.Token);
+            var checksum = Regex.Match(checksums, $@"^([0-9a-f]{{64}})[ \t]+\*?{Regex.Escape(asset)}[ \t]*\r?$", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+            // Do not offer an invented download or install an unchecked file while a release is still being published.
+            if (!checksum.Success) return null;
+            return [new(version, $"Keyloom {version}", prefix + latest, version.Contains("-dev-", StringComparison.OrdinalIgnoreCase),
+                $"{downloads}/{asset}", Sha256: checksum.Groups[1].Value)];
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or XmlException or InvalidOperationException)
         {
             return null;
         }

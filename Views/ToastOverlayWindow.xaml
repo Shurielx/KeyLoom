@@ -15,6 +15,8 @@
             <Run x:Name="ToastTitle" Text="Running" FontWeight="SemiBold"/><Run x:Name="ToastName" Foreground="{DynamicResource InkSoftBrush}"/>
           </TextBlock>
           <TextBlock x:Name="ToastSubtext" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" Typography.NumeralAlignment="Tabular"/>
+          <!-- Advanced macro info: the step playing, when the next one starts, the run and the repeats it is in -->
+          <TextBlock x:Name="ToastDetail" Foreground="{DynamicResource InkSoftBrush}" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,5,0,0" Typography.NumeralAlignment="Tabular" Visibility="Collapsed"/>
         </StackPanel>
       </Grid>
     </Border>

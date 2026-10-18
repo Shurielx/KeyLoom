@@ -144,8 +144,23 @@ public static class StepGroups
     /// preview and the timing, an If and its Else both play.</param>
     /// <param name="clock">Milliseconds on a running clock, which a group that repeats for a time checks before each pass. Without it,
     /// as in the preview and the timing, time is what the played steps take.</param>
-    public static IEnumerable<MacroAction> Expand(IReadOnlyList<MacroAction> steps, Func<MacroAction, bool>? decide = null, Func<double>? clock = null)
-        => Play(Parse(steps), decide, new Clock(clock));
+    /// <param name="trace">Kept up to date with the groups playing and their pass while each step is handed out.</param>
+    public static IEnumerable<MacroAction> Expand(IReadOnlyList<MacroAction> steps, Func<MacroAction, bool>? decide = null, Func<double>? clock = null, PlayTrace? trace = null)
+        => Play(Parse(steps), decide, new Clock(clock), trace);
+
+    /// <summary>The groups that are playing, outermost first, while <see cref="Expand"/> hands out steps.</summary>
+    public sealed class PlayTrace
+    {
+        internal readonly List<GroupPass> Open = [];
+        public IReadOnlyList<GroupPass> Groups => Open;
+    }
+    /// <summary>A playing group, its pass from 1, and the clock time it began.</summary>
+    public sealed class GroupPass(MacroAction group, double beganMs)
+    {
+        public MacroAction Group { get; } = group;
+        public double BeganMs { get; } = beganMs;
+        public int Pass { get; internal set; }
+    }
 
     /// <summary>Real time when playing; otherwise the time the steps played so far take.</summary>
     private sealed class Clock(Func<double>? real)
@@ -208,7 +223,7 @@ public static class StepGroups
         return root;
     }
     /// <summary>Plays sibling steps, with <paramref name="gapMs"/> between them, asking each If as it is reached.</summary>
-    private static IEnumerable<MacroAction> Play(List<Node> nodes, Func<MacroAction, bool>? decide, Clock clock, int gapMs = 0)
+    private static IEnumerable<MacroAction> Play(List<Node> nodes, Func<MacroAction, bool>? decide, Clock clock, PlayTrace? trace, int gapMs = 0)
     {
         bool? lastIf = null;
         bool first = true;
@@ -229,14 +244,18 @@ public static class StepGroups
             if (node.Children == null) { yield return node.Step; clock.Played += node.Step.DurationMs; continue; }
             var group = node.Step;
             double began = clock.Now;
+            var pass = new GroupPass(group, began);
+            trace?.Open.Add(pass);
             for (int run = 0; group.ForMs > 0 ? run == 0 || clock.Now - began < group.ForMs : run < group.Runs; run++)
             {
                 double passBegan = clock.Played;
+                pass.Pass = run + 1;
                 if (run > 0 && group.GapMs > 0 && node.Children.Count > 0) { yield return new MacroAction { ActionType = MacroActionType.Delay, DelayMs = group.GapMs }; clock.Played += group.GapMs; }
-                foreach (var step in Play(node.Children, decide, clock, group.GapMs)) yield return step;
+                foreach (var step in Play(node.Children, decide, clock, trace, group.GapMs)) yield return step;
                 // Counted time that does not move would repeat forever; validation keeps such groups out, this keeps the preview safe.
                 if (group.ForMs > 0 && !clock.Real && clock.Played == passBegan) break;
             }
+            trace?.Open.Remove(pass);
         }
     }
 }

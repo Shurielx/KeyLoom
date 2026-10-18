@@ -142,7 +142,7 @@ public partial class AboutView : UserControl
         if (online != null) ShowChangelog(online, ChangelogSource.GitHub);
         if (found == null)
         {
-            SetStatus(L.T("Couldn't reach GitHub. The changelog below came with this version."), StatusKind.Offline);
+            SetStatus(L.T("Couldn't reach GitHub. Try again or open All releases on GitHub."), StatusKind.Offline);
             return;
         }
         var newer = UpdateService.NewerThan(found, _current);

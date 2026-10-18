@@ -65,6 +65,7 @@ internal static partial class Program
         LiveVision(window);
         LiveScript(window);
         LiveBuilder();
+        LiveToast();
         window.Close();
     }
     /// <summary>
@@ -223,9 +224,28 @@ internal static partial class Program
         Console.WriteLine($"builder found the live picture at {found?.X},{found?.Y} (shown at {(int)at.X},{(int)at.Y}); builder opacity {builder.Opacity}");
         builder.Close(); shown.Close(); Pump(200);
     }
+    /// <summary>The running card with Advanced macro info, as it shows on the real screen, partway through a timed repeat.</summary>
+    private static void LiveToast()
+    {
+        var toast = new ToastOverlayWindow();
+        long now = System.Diagnostics.Stopwatch.GetTimestamp(), second = System.Diagnostics.Stopwatch.Frequency;
+        var at = new Keyloom.Engine.RunPosition(2, 0, 7, 18, new() { ActionType = MacroActionType.Delay, DelayMs = 5000 }, 9, 120, true, now,
+            [new("Repeat 2", 3, 0, now + 72 * second), new("Repeat", 41, 0, now + 18 * second)]);
+        toast.ShowRunning("MonsterSacrifice", () => "1 run", () => at);
+        Pump(1500);
+        // Only the card: the window around it is see-through and would show the desktop.
+        var card = (FrameworkElement)toast.FindName("ToastCard");
+        var from = card.PointToScreen(new Point(0, 0)); var to = card.PointToScreen(new Point(card.ActualWidth, card.ActualHeight));
+        Capture(new NativeRect { Left = (int)from.X, Top = (int)from.Y, Right = (int)to.X, Bottom = (int)to.Y }, "live-toast-details.png");
+        toast.Close(); Pump(200);
+    }
     private static void Capture(Window window, string name)
     {
         GetWindowRect(new System.Windows.Interop.WindowInteropHelper(window).Handle, out var r);
+        Capture(r, name);
+    }
+    private static void Capture(NativeRect r, string name)
+    {
         using var bitmap = new System.Drawing.Bitmap(r.Right - r.Left, r.Bottom - r.Top);
         using (var g = System.Drawing.Graphics.FromImage(bitmap)) g.CopyFromScreen(r.Left, r.Top, 0, 0, bitmap.Size);
         string folder = System.IO.Path.Combine(AppContext.BaseDirectory, "screenshots"); System.IO.Directory.CreateDirectory(folder);

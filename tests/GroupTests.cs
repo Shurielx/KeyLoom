@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -57,6 +58,26 @@ internal static partial class Program
         Check(errors.IsEmpty && downs.SequenceEqual(new[] { "K81:down", "K65:down", "K66:down", "K65:down", "K66:down", "K65:down", "K66:down", "K87:down" }), "sequences play groups with their repeats");
         Check(p.BehaviorSummary.StartsWith("4 steps"), "macro list counts steps, not group markers");
 
+        // Advanced macro info: playback says which pass of which repeat each step is in.
+        var trace = new StepGroups.PlayTrace();
+        var passes = StepGroups.Expand(nested, trace: trace).Select(_ => string.Join("/", trace.Groups.Select(g => $"{g.Group.Name}{g.Pass}"))).ToArray();
+        Check(passes.SequenceEqual(new[] { "Outer1", "Outer1/Inner1", "Outer1/Inner2", "Outer2", "Outer2/Inner1", "Outer2/Inner2" }) && trace.Groups.Count == 0,
+            "playback traces the repeats and passes each step is in");
+        // A macro that runs until stopped starts again from step 1 after its repeat, and the details say so. Step 1 waits so it can be seen.
+        var looping = Profile(MacroBehaviorType.Sequence); looping.RepeatCount = 0; looping.SpamIntervalMs = 1;
+        looping.Actions = new() { new() { ActionType = MacroActionType.Delay, DelayMs = 60 }, Start("Farm", 2), KeyStep("A"), new() { ActionType = MacroActionType.Delay, DelayMs = 40 }, End() };
+        RunPosition? seen = null;
+        await executor.ToggleAsync(looping);
+        await Until(() => executor.Position is { Run: 2, Step: 1 } at && (seen = at) != null);
+        await executor.StopAsync();
+        string details = ToastOverlayWindow.Details(seen!, seen!.StartedAt);
+        Check(seen is { Steps: 3, Runs: 0, Played: 1, Total: 5, Rough: false } && executor.Position == null
+            && details.StartsWith("Step 1 of 3: Wait 60 ms · next in 0.1 s\nRun 2, starts again until stopped · 4 steps left"), "the running card shows a run starting again from step 1");
+        var waitAt = new RunPosition(1, 3, 3, 3, new() { ActionType = MacroActionType.Delay, DelayMs = 5000 }, 4, 9, true, 0,
+            [new("Farm", 2, 0, Stopwatch.Frequency * 72), new("Spam", 3, 10, 0)]);
+        Check(ToastOverlayWindow.Details(waitAt, Stopwatch.Frequency * 2) == "Step 3 of 3: Wait 5000 ms · next in 3.0 s\nRun 1 of 3 · about 5 steps left\nFarm: pass 2, 1:10 left  ›  Spam: 3 of 10",
+            "details count down to the next step and show each repeat");
+
         // Group settings survive saving; plain steps do not gain group fields.
         string folder = Path.Combine(Path.GetTempPath(), "keyloom-groups-" + Guid.NewGuid().ToString("N"));
         var storage = new ProfileStorageService(folder);
@@ -78,6 +99,13 @@ internal static partial class Program
         string Layout(MacroAction a, string part) => editor.Dispatcher.Invoke(() =>
             new StepLayoutConverter().Convert([a, steps.ItemsSource, 0], typeof(object), part, System.Globalization.CultureInfo.InvariantCulture).ToString()!);
         bool Visible(string name) => ((FrameworkElement)editor.FindName(name)).Visibility == Visibility.Visible;
+
+        // Runs says what happens after the last step, so a Repeat inside is not taken for the whole macro.
+        var runsBox = (TextBox)editor.FindName("RunsTextBox"); var runsHint = (TextBlock)editor.FindName("RunsHintText");
+        runsBox.Text = "0";
+        Check(runsHint.Text.Contains("starts again from step 1") && Visible("RunsHintText"), "runs 0 says the macro starts again from step 1");
+        runsBox.Text = "1";
+        Check(runsHint.Text == "Plays the steps once, then stops.", "runs 1 says the macro stops after the last step");
 
         // Ctrl+G groups the picked steps and opens the group editor.
         steps.SelectedItems.Add(steps.Items[1]); steps.SelectedItems.Add(steps.Items[2]);

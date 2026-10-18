@@ -5,6 +5,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using Keyloom.Engine;
 using Keyloom.Services;
 
 namespace Keyloom.Views;
@@ -18,9 +19,10 @@ public partial class ToastOverlayWindow : Window
     [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hwnd, int index);
     [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr hwnd, int index, int style);
     private readonly DispatcherTimer _hideTimer = new() { Interval = TimeSpan.FromMilliseconds(1600) };
-    private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly Stopwatch _elapsed = new();
     private Func<string>? _progress;
+    private Func<RunPosition?>? _position;
     private bool _shown;
     public ToastOverlayWindow()
     {
@@ -37,11 +39,13 @@ public partial class ToastOverlayWindow : Window
         // Click-through, tool window, never activated: a macro can click right where the card is.
         SetWindowLong(hwnd, -20, GetWindowLong(hwnd, -20) | 0x20 | 0x80 | 0x08000000);
     }
-    /// <summary>Shows that a macro started. <paramref name="progress"/> gives the count shown beside the clock, like "34 clicks".</summary>
-    public void ShowRunning(string macroName, Func<string>? progress = null)
+    /// <summary>Shows that a macro started. <paramref name="progress"/> gives the count shown beside the clock, like "34 clicks";
+    /// <paramref name="position"/> where a sequence is, shown below it with Advanced macro info on.</summary>
+    public void ShowRunning(string macroName, Func<string>? progress = null, Func<RunPosition?>? position = null)
     {
         bool stay = AppSettings.Current.ShowRunIndicator;
         _progress = progress;
+        _position = stay && AppSettings.Current.RunDetails ? position : null;
         _elapsed.Restart();
         SetLook(running: true, L.T("Running"), macroName);
         UpdateClock();
@@ -53,6 +57,8 @@ public partial class ToastOverlayWindow : Window
     public void ShowStopped(string macroName, string summary)
     {
         _clockTimer.Stop(); _elapsed.Stop();
+        _position = null;
+        ToastDetail.Visibility = Visibility.Collapsed;
         SetLook(running: false, L.T("Stopped"), macroName);
         ToastSubtext.Text = summary;
         Present();
@@ -71,7 +77,29 @@ public partial class ToastOverlayWindow : Window
     {
         string count = _progress?.Invoke() ?? "";
         ToastSubtext.Text = UsageStore.Clock(_elapsed.Elapsed) + (count.Length > 0 ? " · " + count : "") + "  ·  " + L.T("Ctrl + Shift + F12 stops");
+        var at = _position?.Invoke();
+        ToastDetail.Text = at == null ? "" : Details(at, Stopwatch.GetTimestamp());
+        ToastDetail.Visibility = at == null ? Visibility.Collapsed : Visibility.Visible;
     }
+    /// <summary>
+    /// Advanced macro info, one fact per line: the step playing and when the next starts, the run and the steps left in it,
+    /// and the repeats it is in, outermost first.
+    /// </summary>
+    public static string Details(RunPosition at, long now)
+    {
+        string step = at.Step > 0 ? L.T($"Step {at.Step} of {at.Steps}: {at.Action.DisplayText}") : L.T("Wait between steps");
+        if (at.NextInMs(now) is { } next) step += L.T($" · next in {Seconds(next)}");
+        string run = at.Runs == 0 ? L.T($"Run {at.Run}, starts again until stopped") : L.T($"Run {at.Run} of {at.Runs}");
+        long left = Math.Max(0, at.Total - at.Played);
+        run += " · " + (at.Rough ? L.N(left, "about {0} step left", "about {0} steps left") : L.N(left, "{0} step left", "{0} steps left"));
+        string text = step + "\n" + run;
+        if (at.Repeats.Count > 0)
+            text += "\n" + string.Join("  ›  ", at.Repeats.Select(r => r.Passes > 0 ? L.T($"{r.Name}: {r.Pass} of {r.Passes}")
+                : L.T($"{r.Name}: pass {r.Pass}, {Seconds(Math.Max(0, (r.EndsAt - now) * 1000.0 / Stopwatch.Frequency))} left")));
+        return text;
+    }
+    /// <summary>A short time: 3.2 s under a minute, 1:12 above.</summary>
+    private static string Seconds(double ms) => ms < 60000 ? L.T($"{ms / 1000:0.0} s") : UsageStore.Clock(TimeSpan.FromMilliseconds(ms));
     private void Present()
     {
         bool wasShown = _shown && IsVisible;
